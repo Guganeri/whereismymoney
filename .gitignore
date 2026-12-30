@@ -1,0 +1,22 @@
+# dados locais (bruto pode conter CPF completo; segredos contém o sal)
+/data/
+*.duckdb
+*.duckdb.wal
+*.parquet
+.env
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+dist/
+
+# web
+web/node_modules/
+web/dist/
+
+# arquivos de trava ainda não versionados (gerados por uv sync / npm install)
+uv.lock
+web/package-lock.json
