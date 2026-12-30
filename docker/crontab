@@ -1,0 +1,3 @@
+# Coleta semanal: domingo 03:00 no fuso do contêiner (TZ=America/Fortaleza).
+# min hora dia mês dia-da-semana
+0 3 * * 0 wimm coletar semanal

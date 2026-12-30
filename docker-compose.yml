@@ -1,0 +1,49 @@
+name: whereismymoney
+
+services:
+  coletor:
+    build:
+      context: .
+      dockerfile: docker/python.Dockerfile
+      target: coletor
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      WIMM_DATA_DIR: /data
+      TZ: America/Fortaleza
+    volumes:
+      - ${WIMM_DADOS_HOST:-./data}:/data
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/python.Dockerfile
+      target: api
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      WIMM_DATA_DIR: /data
+    volumes:
+      # a API só lê: o coletor publica data/publicado/wimm.duckdb por troca atômica
+      - ${WIMM_DADOS_HOST:-./data}:/data:ro
+    ports:
+      - "127.0.0.1:${WIMM_PORTA_API:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/saude')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  web:
+    build:
+      context: web
+      dockerfile: Dockerfile
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:${WIMM_PORTA_WEB:-8080}:80"
+    restart: unless-stopped
