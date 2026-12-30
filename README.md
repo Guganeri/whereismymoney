@@ -30,7 +30,33 @@ docker compose exec coletor wimm status
 ```
 
 - Site: http://localhost:8080
-- API: http://localhost:8000/docs (ex.: `/politicos?cargo=senador`, `/resumo`, `/fontes`)
+- API: http://localhost:8000/docs
+
+### Navegação do site
+
+- **Início**: três agrupamentos — **Federal** (senadores, suplentes, deputados federais),
+  **Estadual** (governador, vice, deputados estaduais) e **Municipal**.
+- **Federal / Estadual**: ao clicar, a lista de nomes separada por cargo, com partido, período do
+  mandato e link para o arquivo oficial do TSE.
+- **Municipal**: lista dos 223 municípios com busca (ignora acentos); cada município abre uma
+  página própria com prefeito, vice e vereadores, separados por eleição (2020 → mandato
+  2021–2024; 2024 → mandato 2025–2028).
+
+As páginas têm endereço próprio (ex.: `#/municipio/2507507` para João Pessoa), então dá para
+guardar o link ou compartilhar.
+
+### Endpoints da API
+
+| Endpoint | O que devolve |
+|---|---|
+| `/esferas` | Federal, Estadual e Municipal com contagem de pessoas e mandatos por cargo |
+| `/esferas/{federal\|estadual\|municipal}/mandatos` | um mandato por linha, ordenado por cargo |
+| `/municipios` | os municípios da UF com quantos políticos municipais há em cada |
+| `/municipios/{cod_ibge}/mandatos` | prefeito, vice e vereadores daquele município |
+| `/politicos?esfera=&cargo=&cod_ibge=` | uma linha por pessoa, com a lista de mandatos |
+| `/resumo`, `/fontes`, `/saude` | resumo por cargo, catálogo de fontes com última coleta, saúde |
+
+Todos aceitam `?uf=PB` (padrão PB). Nenhum devolve CPF completo nem hash.
 
 O contêiner `coletor` roda o `supercronic` com `docker/crontab`: **todo domingo às 03:00
 (America/Fortaleza)** executa `wimm coletar semanal`.
@@ -50,7 +76,8 @@ uv run pytest                           # testes (não acessam a internet)
 uv run ruff check .                     # lint
 ```
 
-Site em desenvolvimento: `cd web && npm install && npm run dev` (usa a API em `localhost:8000`).
+Site em desenvolvimento: `cd web && npm install && npm run dev` (usa a API em `localhost:8000`);
+testes do site: `npm test`.
 
 ## Camadas de dados
 
