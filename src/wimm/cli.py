@@ -2,7 +2,13 @@
 
 wimm init                         cria o banco, o sal local e o catálogo de fontes
 wimm coletar tse [--anos ...]     municípios (IBGE) + candidatos eleitos (TSE) → núcleo
-wimm coletar semanal              tudo o que já tem conector (usado pelo cron)
+wimm coletar camara               deputados, cota parlamentar (CEAP) e secretários parlamentares
+wimm coletar senado               senadores, CEAPS e servidores de gabinete
+wimm coletar cgu                  emendas parlamentares e sanções (CEIS/CNEP)
+wimm coletar receita              CNPJ (empresas, estabelecimentos, sócios) — fotografia mensal
+wimm coletar federal              camara + senado + cgu + receita + cruzamento
+wimm coletar semanal              tudo (usado pelo cron); uma fonte com erro não para as outras
+wimm cruzar                       recalcula os indícios (regras A1, A3, M1, B1, B2)
 wimm status                       resumo das tabelas e das últimas coletas
 """
 
@@ -13,7 +19,16 @@ import json
 import logging
 import sys
 
-from wimm.conectores import ibge_municipios, tse_candidatos
+from wimm import cruzamento
+from wimm.conectores import (
+    camara,
+    cgu_emendas,
+    cgu_sancoes,
+    ibge_municipios,
+    receita_cnpj,
+    senado,
+    tse_candidatos,
+)
 from wimm.config import carregar_config, obter_sal
 from wimm.db import conectar, publicar
 from wimm.http import cliente
@@ -40,18 +55,71 @@ def _coletar_tse(cfg, con, http, uf: str, anos, forcar: bool) -> dict:
     return {"municipios_ibge": n_mun, **resumo}
 
 
+def _etapas_federais(cfg, con, http, uf: str, forcar: bool) -> list[tuple[str, object]]:
+    """Ordem importa: Câmara/Senado ligam suplentes antes da CGU casar autores de emendas, e a
+    Receita usa fornecedores, favorecidos e assessores já carregados para filtrar o que guarda."""
+    return [
+        ("camara", lambda: camara.coletar(cfg, con, http, uf)),
+        ("senado", lambda: senado.coletar(cfg, con, http, uf)),
+        ("cgu_emendas", lambda: cgu_emendas.coletar(cfg, con, http, uf, forcar=forcar)),
+        ("cgu_sancoes", lambda: cgu_sancoes.coletar(cfg, con, http, forcar=forcar)),
+        ("receita", lambda: receita_cnpj.coletar(cfg, con, http, uf)),
+        ("cruzamento", lambda: cruzamento.cruzar(con, uf)),
+    ]
+
+
+def _rodar(etapas, parar_no_erro: bool) -> tuple[dict, list[str]]:
+    resumo, erros = {}, []
+    for nome, etapa in etapas:
+        try:
+            resumo[nome] = etapa()
+        except Exception as exc:  # a linha em `coleta` já registra o erro da fonte
+            if parar_no_erro:
+                raise
+            log.exception("etapa %s falhou; seguindo com as demais", nome)
+            resumo[nome] = {"erro": f"{type(exc).__name__}: {exc}"[:500]}
+            erros.append(nome)
+    return resumo, erros
+
+
 def cmd_coletar(args) -> int:
     cfg = carregar_config()
     uf = (args.uf or cfg.uf).upper()
     con = conectar(cfg)
+    erros: list[str] = []
     with cliente() as http:
+        federais = dict(_etapas_federais(cfg, con, http, uf, args.forcar))
         if args.alvo == "tse":
             resumo = _coletar_tse(cfg, con, http, uf, _anos(args.anos), args.forcar)
+        elif args.alvo == "camara":
+            resumo = federais["camara"]()
+        elif args.alvo == "senado":
+            resumo = federais["senado"]()
+        elif args.alvo == "cgu":
+            resumo = {"emendas": federais["cgu_emendas"](), "sancoes": federais["cgu_sancoes"]()}
+        elif args.alvo == "receita":
+            resumo = federais["receita"]()
+        elif args.alvo == "federal":
+            resumo, erros = _rodar(_etapas_federais(cfg, con, http, uf, args.forcar), False)
         elif args.alvo == "semanal":
-            # Novos conectores (Câmara, Senado, CGU, Receita...) entram aqui nos próximos blocos.
-            resumo = {"tse": _coletar_tse(cfg, con, http, uf, tse_candidatos.ANOS_PADRAO, False)}
+            etapas = [
+                ("tse", lambda: _coletar_tse(cfg, con, http, uf, tse_candidatos.ANOS_PADRAO, False))
+            ] + _etapas_federais(cfg, con, http, uf, False)
+            resumo, erros = _rodar(etapas, False)
         else:  # pragma: no cover - argparse já restringe
             raise SystemExit(f"alvo desconhecido: {args.alvo}")
+    publicar(cfg, con)
+    print(json.dumps(resumo, ensure_ascii=False, indent=2, default=str))
+    if erros:
+        print(f"etapas com erro: {', '.join(erros)} (veja `wimm status`)", file=sys.stderr)
+    return 1 if erros else 0
+
+
+def cmd_cruzar(args) -> int:
+    cfg = carregar_config()
+    uf = (args.uf or cfg.uf).upper()
+    con = conectar(cfg)
+    resumo = cruzamento.cruzar(con, uf)
     publicar(cfg, con)
     print(json.dumps(resumo, ensure_ascii=False, indent=2))
     return 0
@@ -60,8 +128,26 @@ def cmd_coletar(args) -> int:
 def cmd_status(args) -> int:
     cfg = carregar_config()
     con = conectar(cfg)
-    for tabela in ("fonte", "coleta", "municipio", "pessoa", "politico", "mandato"):
-        print(f"{tabela:10s} {con.execute(f'SELECT count(*) FROM {tabela}').fetchone()[0]:>8}")
+    tabelas = (
+        "fonte",
+        "coleta",
+        "municipio",
+        "pessoa",
+        "politico",
+        "mandato",
+        "gasto",
+        "vinculo_funcional",
+        "emenda",
+        "emenda_favorecido",
+        "empresa",
+        "estabelecimento",
+        "socio",
+        "sancao",
+        "indicio",
+        "indicio_evidencia",
+    )
+    for tabela in tabelas:
+        print(f"{tabela:18s} {con.execute(f'SELECT count(*) FROM {tabela}').fetchone()[0]:>8}")
     print("\nmandatos por cargo e ano de eleição:")
     for linha in con.execute(
         "SELECT uf, cargo, ano_eleicao, count(*) FROM mandato GROUP BY ALL ORDER BY ALL"
@@ -86,7 +172,9 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     p = sub.add_parser("coletar", help="executa conectores")
-    p.add_argument("alvo", choices=["tse", "semanal"])
+    p.add_argument(
+        "alvo", choices=["tse", "camara", "senado", "cgu", "receita", "federal", "semanal"]
+    )
     p.add_argument("--uf", help="UF (padrão: WIMM_UF ou PB)")
     p.add_argument(
         "--anos",
@@ -95,6 +183,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     p.add_argument("--forcar", action="store_true", help="baixa de novo mesmo sem mudança remota")
     p.set_defaults(func=cmd_coletar)
+
+    c = sub.add_parser("cruzar", help="recalcula os indícios de vínculos")
+    c.add_argument("--uf", help="UF (padrão: WIMM_UF ou PB)")
+    c.set_defaults(func=cmd_cruzar)
 
     sub.add_parser("status", help="resumo do banco").set_defaults(func=cmd_status)
 
