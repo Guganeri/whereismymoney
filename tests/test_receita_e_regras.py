@@ -240,3 +240,35 @@ def test_a1_exige_cpf_igual(cfg, banco):
     )
     cruzamento.cruzar(banco, "PB")
     assert banco.execute("SELECT count(*) FROM indicio WHERE regra = 'A1'").fetchone()[0] == 0
+
+
+def test_api_gastos_e_vinculos(cfg, banco, http, servidor):
+    from fastapi.testclient import TestClient
+
+    from wimm.api.main import app
+    from wimm.db import publicar
+
+    publicar_receita(servidor)
+    receita_cnpj.coletar(cfg, banco, http, "PB")
+    cruzamento.cruzar(banco, "PB", top_comuns=1)
+    publicar(cfg, banco)
+    cliente = TestClient(app)
+
+    lista = cliente.get("/gastos/politicos", params={"uf": "PB", "esfera": "federal"}).json()
+    assert [p["pessoa_id"] for p in lista] == ["pes_1"]
+    assert float(lista[0]["total_gastos"]) == 4500.0
+    assert lista[0]["fontes"] == ["senado_ceaps"] and lista[0]["indicios"]["alto"] == 2
+
+    ficha = cliente.get("/gastos/politicos/pes_1").json()
+    assert ficha["cpf_mascarado"] == "***.456.789-**"
+    assert {a["ano"] for a in ficha["por_ano"]} == {2022, 2023}
+    assert ficha["maiores_fornecedores"][0]["fornecedor_doc"].count(".") == 2  # CNPJ formatado
+    assert ficha["fontes"][0]["urls_origem"] == ["http://senado/ceaps"]
+
+    vinculos = cliente.get("/vinculos", params={"uf": "PB"}).json()
+    assert vinculos["total"] == 5 and vinculos["itens"][0]["regra"] == "A3"
+    assert "não são acusações" in vinculos["aviso_legal"]
+    detalhe = cliente.get(f"/vinculos/{vinculos['itens'][0]['indicio_id']}").json()
+    assert all(e["url_origem"] and e["coletado_em"] for e in detalhe["evidencias"])
+    medio = cliente.get("/vinculos", params={"uf": "PB", "nivel": "medio"}).json()
+    assert [i["regra"] for i in medio["itens"]] == ["M1"]
