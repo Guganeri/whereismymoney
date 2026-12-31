@@ -155,28 +155,121 @@ FONTES: list[dict[str, str]] = [
         "observacoes_lacunas": "CPF de sócio mascarado (6 dígitos centrais). Bloco B.",
     },
     {
-        "fonte_id": "pb_api_dados",
-        "nome": "Governo da Paraíba — API Dados PB",
+        "fonte_id": "pb_folha",
+        "nome": "Governo da Paraíba — Remuneração de servidores (API Dados PB)",
         "orgao_responsavel": "Governo do Estado da Paraíba",
         "uf": "PB",
-        "url_base": "https://api.dados.pb.gov.br/api/v1",
+        "url_base": "https://api.dados.pb.gov.br/api/v1/remuneracao/servidor",
         "url_pagina": "https://transparencia.pb.gov.br",
         "tipo_acesso": "api",
         "licenca": "Dados abertos",
         "frequencia": "mensal",
-        "observacoes_lacunas": "Folha só do Executivo; CPF mascarado. Bloco C.",
+        "observacoes_lacunas": (
+            "Folha só do Poder Executivo; CPF mascarado (***.999.999-**). Guardados apenas "
+            "governador, vice-governador, secretários de Estado e cargos de gabinete (chefe, "
+            "assessor, assistente e auxiliar de gabinete), não a folha inteira (~128 mil por mês)."
+        ),
     },
     {
-        "fonte_id": "alpb_transparencia",
-        "nome": "Assembleia Legislativa da Paraíba — Transparência",
+        "fonte_id": "pb_diarias",
+        "nome": "Governo da Paraíba — Diárias (API Dados PB)",
+        "orgao_responsavel": "Governo do Estado da Paraíba",
+        "uf": "PB",
+        "url_base": "https://api.dados.pb.gov.br/api/v1/remuneracao/diarias",
+        "url_pagina": "https://transparencia.pb.gov.br",
+        "tipo_acesso": "api",
+        "licenca": "Dados abertos",
+        "frequencia": "mensal",
+        "observacoes_lacunas": (
+            "CPF do credor mascarado; ligadas ao político por nome completo + 6 dígitos do CPF."
+        ),
+    },
+    {
+        "fonte_id": "pb_contratos",
+        "nome": "Governo da Paraíba — Contratos (API Dados PB)",
+        "orgao_responsavel": "Governo do Estado da Paraíba",
+        "uf": "PB",
+        "url_base": "https://api.dados.pb.gov.br/api/v1/compras/contratos",
+        "url_pagina": "https://transparencia.pb.gov.br",
+        "tipo_acesso": "api",
+        "licenca": "Dados abertos",
+        "frequencia": "mensal",
+        "observacoes_lacunas": (
+            "Contrato ligado ao secretário que chefiava o órgão na data da assinatura, quando o "
+            "nome do órgão casa com o da folha; os demais ficam só como contrato do órgão."
+        ),
+    },
+    {
+        "fonte_id": "pb_emendas",
+        "nome": "Governo da Paraíba — Emendas parlamentares estaduais (API Dados PB)",
+        "orgao_responsavel": "Governo do Estado da Paraíba",
+        "uf": "PB",
+        "url_base": "https://api.dados.pb.gov.br/api/v1/orcamento",
+        "url_pagina": "https://transparencia.pb.gov.br",
+        "tipo_acesso": "api",
+        "licenca": "Dados abertos",
+        "frequencia": "mensal",
+        "observacoes_lacunas": (
+            "Listagem (deputado, objeto, valor indicado) + execução (empenhado, liquidado, pago). "
+            "O beneficiário só aparece no texto do objeto; o CNPJ é extraído de lá quando existe."
+        ),
+    },
+    {
+        "fonte_id": "pb_empenhos",
+        "nome": "Governo da Paraíba — Notas de empenho do Poder Legislativo (API Dados PB)",
+        "orgao_responsavel": "Governo do Estado da Paraíba",
+        "uf": "PB",
+        "url_base": "https://api.dados.pb.gov.br/api/v1/despesas/notas_empenho",
+        "url_pagina": "https://transparencia.pb.gov.br",
+        "tipo_acesso": "api",
+        "licenca": "Dados abertos",
+        "frequencia": "mensal",
+        "observacoes_lacunas": (
+            "Usado para o total mensal da verba indenizatória (VIAP) de 2021 por deputado: a "
+            "Assembleia não publica os itens de 2021."
+        ),
+    },
+    {
+        "fonte_id": "alpb_viap",
+        "nome": "Assembleia Legislativa da Paraíba — Verba indenizatória (VIAP)",
         "orgao_responsavel": "Assembleia Legislativa da Paraíba",
         "uf": "PB",
-        "url_base": "https://www.al.pb.leg.br/transparencia",
-        "url_pagina": "https://www.al.pb.leg.br/transparencia",
+        "url_base": "https://www.al.pb.leg.br/transparencia/deputados/viap-v2",
+        "url_pagina": "https://www.al.pb.leg.br/transparencia/deputados/viap-v2",
         "tipo_acesso": "ods",
         "licenca": "Transparência ativa",
         "frequencia": "mensal (com atraso)",
-        "observacoes_lacunas": "VIAP itemizada só 2022+; CNPJ de fornecedor mascarado. Bloco C.",
+        "observacoes_lacunas": (
+            "Planilha por deputado e mês só de 2022 em diante; 2021 aparece apenas como total "
+            "mensal (empenhos do Estado). CNPJ do fornecedor mascarado (8 dígitos visíveis)."
+        ),
+    },
+    {
+        "fonte_id": "alpb_folha",
+        "nome": "Assembleia Legislativa da Paraíba — Remunerações (deputados e comissionados)",
+        "orgao_responsavel": "Assembleia Legislativa da Paraíba",
+        "uf": "PB",
+        "url_base": "https://www.al.pb.leg.br/transparencia/recursos-humanos/remuneracoes",
+        "url_pagina": "https://www.al.pb.leg.br/transparencia/recursos-humanos/remuneracoes",
+        "tipo_acesso": "ods",
+        "licenca": "Transparência ativa",
+        "frequencia": "mensal (com atraso)",
+        "observacoes_lacunas": (
+            "Planilhas publicadas a partir de novembro de 2021 (meses anteriores sem arquivo). "
+            'Sem CPF: assessores ligados ao gabinete pela lotação "GAB DEP ...".'
+        ),
+    },
+    {
+        "fonte_id": "alpb_contratos",
+        "nome": "Assembleia Legislativa da Paraíba — Relação de contratos",
+        "orgao_responsavel": "Assembleia Legislativa da Paraíba",
+        "uf": "PB",
+        "url_base": "https://www.al.pb.leg.br/contratos",
+        "url_pagina": "https://www.al.pb.leg.br/contratos",
+        "tipo_acesso": "ods",
+        "licenca": "Transparência ativa",
+        "frequencia": "anual",
+        "observacoes_lacunas": "Contratos da Casa (não de um deputado). Planilhas ODS por exercício.",
     },
     {
         "fonte_id": "tce_pb_sagres",
