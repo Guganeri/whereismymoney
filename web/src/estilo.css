@@ -29,3 +29,23 @@ h3 { margin: 0 0 8px; }
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid #eee; vertical-align: top; }
 th { font-size: 0.85em; color: #555; font-weight: 600; }
+
+nav { margin: 8px 0; }
+.rolagem { overflow-x: auto; }
+.numero-col { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.anos { display: flex; flex-wrap: wrap; gap: 8px; }
+.anos button { border: 1px solid #dfe3ea; background: #fff; border-radius: 6px; padding: 6px 10px; cursor: pointer; font: inherit; }
+.anos button.ativo { border-color: #0b57d0; background: #eef2f8; }
+.filtro { display: inline-block; margin: 8px 0; }
+.indicios { list-style: none; padding: 0; }
+.indicios li { border-bottom: 1px solid #eee; padding: 10px 0; }
+.indicios p { margin: 4px 0; }
+.nivel { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 0.8em; font-weight: 600; }
+.nivel-alto { background: #fde7e7; color: #8a1c1c; }
+.nivel-medio { background: #fff1d6; color: #7a4d00; }
+.nivel-baixo { background: #eef2f8; color: #33415c; }
+.nivel-sinal { background: #f0f0f0; color: #444; }
+.regra { font-family: ui-monospace, monospace; font-size: 0.85em; color: #555; }
+.regras dt { font-weight: 600; margin-top: 8px; }
+.regras dd { margin: 2px 0 0 0; color: #444; }
+.aviso-legal { font-size: 0.85em; color: #555; border-top: 1px solid #ddd; margin-top: 24px; padding-top: 12px; }
