@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-
-const UF = "PB";
+import { Estado, UF, useApi } from "./comum.jsx";
+import { DetalheGastos, DetalheVinculo, ListaGastos, ListaVinculos } from "./secoes.jsx";
 
 const NOMES_CARGO = {
   senador: "Senadores",
@@ -28,25 +28,13 @@ const DESCRICAO_ESFERA = {
 
 // --------------------------------------------------------------- utilidades
 
-function useApi(caminho) {
-  const [estado, setEstado] = useState({ dados: null, erro: null, carregando: true });
-  useEffect(() => {
-    if (!caminho) return;
-    let ativo = true;
-    setEstado({ dados: null, erro: null, carregando: true });
-    fetch(`/api${caminho}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`a API respondeu ${r.status}`))))
-      .then((dados) => ativo && setEstado({ dados, erro: null, carregando: false }))
-      .catch((e) => ativo && setEstado({ dados: null, erro: e.message, carregando: false }));
-    return () => {
-      ativo = false;
-    };
-  }, [caminho]);
-  return estado;
-}
-
 function useRota() {
-  const ler = () => window.location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  const ler = () => {
+    const [caminho, consulta = ""] = window.location.hash.replace(/^#\/?/, "").split("?");
+    const partes = caminho.split("/").filter(Boolean);
+    partes.params = Object.fromEntries(new URLSearchParams(consulta));
+    return partes;
+  };
   const [rota, setRota] = useState(ler);
   useEffect(() => {
     const aoMudar = () => {
@@ -78,12 +66,6 @@ function agruparPorCargo(mandatos) {
     grupo.mandatos.push(m);
   }
   return grupos;
-}
-
-function Estado({ carregando, erro }) {
-  if (carregando) return <p className="discreto">Carregando…</p>;
-  if (erro) return <p className="aviso">Dados ainda não disponíveis ({erro}).</p>;
-  return null;
 }
 
 function Fonte() {
@@ -185,15 +167,28 @@ function Inicio() {
       </section>
 
       <section>
-        <h2>Gastos por político</h2>
-        <p>Em construção (próxima etapa: cota parlamentar da Câmara e do Senado).</p>
+        <h2>
+          <a href="#/gastos">Gastos por político</a>
+        </h2>
+        <p>
+          Cota parlamentar dos deputados federais e senadores da Paraíba desde 2021, por ano e
+          categoria, maiores fornecedores e emendas — sempre com a fonte oficial e a data de coleta.
+        </p>
+        <p>
+          <a href="#/gastos">Ver todos os políticos federais →</a>
+        </p>
       </section>
 
       <section>
-        <h2>Vínculos e indícios</h2>
+        <h2>
+          <a href="#/vinculos">Vínculos e indícios</a>
+        </h2>
         <p>
-          Em construção. Indício não é prova: cada ligação mostrará o nível de confiança e o link
-          da fonte oficial.
+          Coincidências entre bases públicas (sócios de empresas na Receita, assessores, fornecedores
+          e sanções da CGU), com nível de confiança e evidências. Indício não é prova.
+        </p>
+        <p>
+          <a href="#/vinculos">Ver indícios para verificação →</a>
         </p>
       </section>
     </>
@@ -299,6 +294,10 @@ export default function App() {
   if (rota[0] === "esfera" && rota[1]) pagina = <PaginaEsfera esfera={rota[1]} />;
   else if (rota[0] === "municipios") pagina = <PaginaMunicipios />;
   else if (rota[0] === "municipio" && rota[1]) pagina = <PaginaMunicipio codIbge={rota[1]} />;
+  else if (rota[0] === "gastos" && rota[1]) pagina = <DetalheGastos pessoaId={rota[1]} />;
+  else if (rota[0] === "gastos") pagina = <ListaGastos />;
+  else if (rota[0] === "vinculo" && rota[1]) pagina = <DetalheVinculo indicioId={rota[1]} />;
+  else if (rota[0] === "vinculos") pagina = <ListaVinculos politico={rota.params.politico} />;
   else pagina = <Inicio />;
 
   return (
@@ -308,12 +307,18 @@ export default function App() {
           <a href="#/">Where is my money</a>
         </h1>
         <p>Gastos de políticos da Paraíba desde 2021, só com fontes oficiais.</p>
-        <p className="aviso">
-          Versão provisória: por enquanto só o cadastro de políticos (TSE). Gastos e vínculos
-          entram nas próximas etapas.
-        </p>
+        <nav>
+          <a href="#/">Políticos</a> · <a href="#/gastos">Gastos por político</a> ·{" "}
+          <a href="#/vinculos">Vínculos</a>
+        </nav>
       </header>
       {pagina}
+      <footer className="aviso-legal">
+        <strong>Aviso legal.</strong> Todos os dados vêm de fontes oficiais públicas, indicadas ao
+        lado de cada número com o link de origem e a data de coleta. Os indícios da seção Vínculos
+        são coincidências entre bases públicas, não acusações: podem ter explicação legítima, ser
+        homônimos ou erro da base original. CPFs aparecem sempre mascarados.
+      </footer>
     </main>
   );
 }
