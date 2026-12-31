@@ -368,10 +368,11 @@ def montar_nucleo(cfg: Config, con: duckdb.DuckDBPyConnection, uf: str) -> dict[
     except Exception:
         con.execute("ROLLBACK")
         raise
-    con.executemany(
-        "UPDATE municipio SET cod_tse = ? WHERE cod_ibge = ?",
-        [(tse, ibge) for ibge, tse in cod_tse.items()],
-    )
+    if cod_tse:  # vazio quando só eleições gerais (sem municipais) foram carregadas
+        con.executemany(
+            "UPDATE municipio SET cod_tse = ? WHERE cod_ibge = ?",
+            [(tse, ibge) for ibge, tse in cod_tse.items()],
+        )
     con.executemany(
         """INSERT INTO pessoa (pessoa_id, nome, nome_normalizado, cpf_hash, cpf_meio6,
                cpf_mascarado, titulo_hash, data_nascimento, fonte_id, coleta_id)
