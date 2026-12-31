@@ -8,31 +8,17 @@ Nunca expõe ``cpf_hash``/``titulo_hash``; o CPF só aparece mascarado.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-
-import duckdb
 from fastapi import Depends, FastAPI, HTTPException, Query
 
 from wimm import __version__
+from wimm.api import gastos, vinculos
+from wimm.api.comum import UF, conexao
+from wimm.api.comum import linhas as _linhas
 from wimm.config import carregar_config
 
 app = FastAPI(title="Where is my money — API", version=__version__)
-
-
-def conexao() -> Iterator[duckdb.DuckDBPyConnection]:
-    caminho = carregar_config().db_publicado
-    if not caminho.exists():
-        raise HTTPException(503, "banco ainda não publicado: rode `wimm init` e a coleta")
-    con = duckdb.connect(str(caminho), read_only=True)
-    try:
-        yield con
-    finally:
-        con.close()
-
-
-def _linhas(cur: duckdb.DuckDBPyConnection) -> list[dict]:
-    colunas = [d[0] for d in cur.description]
-    return [dict(zip(colunas, linha, strict=True)) for linha in cur.fetchall()]
+app.include_router(gastos.router)
+app.include_router(vinculos.router)
 
 
 @app.get("/saude")
@@ -55,7 +41,6 @@ def fontes(con=Depends(conexao)) -> list[dict]:
     )
 
 
-UF = Query("PB", min_length=2, max_length=2)
 ESFERAS = ("federal", "estadual", "municipal")
 # ordem de exibição dos cargos dentro de cada agrupamento
 ORDEM_CARGO = (
