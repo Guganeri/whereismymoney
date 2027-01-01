@@ -49,6 +49,14 @@ export const NOMES_FONTE = {
   cgu_cnep: "CGU — CNEP",
   receita_cnpj: "Receita — CNPJ",
   tse_candidatos: "TSE — candidatos",
+  pb_folha: "Governo PB — folha",
+  pb_diarias: "Governo PB — diárias",
+  pb_contratos: "Governo PB — contratos",
+  pb_emendas: "Governo PB — emendas estaduais",
+  pb_empenhos: "Governo PB — empenhos (VIAP 2021)",
+  alpb_viap: "ALPB — verba indenizatória",
+  alpb_folha: "ALPB — folha",
+  alpb_contratos: "ALPB — contratos",
 };
 
 export function nomeFonte(id) {
