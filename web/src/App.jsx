@@ -8,6 +8,7 @@ const NOMES_CARGO = {
   deputado_federal: "Deputados federais",
   governador: "Governador",
   vice_governador: "Vice-governador",
+  secretario_estadual: "Secretários de Estado",
   deputado_estadual: "Deputados estaduais",
   prefeito: "Prefeito",
   vice_prefeito: "Vice-prefeito",
@@ -22,7 +23,7 @@ const NOMES_ESFERA = {
 
 const DESCRICAO_ESFERA = {
   federal: "Senadores, suplentes e deputados federais eleitos pela Paraíba.",
-  estadual: "Governador, vice-governador e deputados estaduais.",
+  estadual: "Governador, vice-governador, secretários de Estado e deputados estaduais.",
   municipal: "Prefeitos, vices e vereadores dos 223 municípios.",
 };
 
@@ -295,9 +296,10 @@ export default function App() {
   else if (rota[0] === "municipios") pagina = <PaginaMunicipios />;
   else if (rota[0] === "municipio" && rota[1]) pagina = <PaginaMunicipio codIbge={rota[1]} />;
   else if (rota[0] === "gastos" && rota[1]) pagina = <DetalheGastos pessoaId={rota[1]} />;
-  else if (rota[0] === "gastos") pagina = <ListaGastos />;
+  else if (rota[0] === "gastos") pagina = <ListaGastos esfera={rota.params.esfera} />;
   else if (rota[0] === "vinculo" && rota[1]) pagina = <DetalheVinculo indicioId={rota[1]} />;
-  else if (rota[0] === "vinculos") pagina = <ListaVinculos politico={rota.params.politico} />;
+  else if (rota[0] === "vinculos")
+    pagina = <ListaVinculos politico={rota.params.politico} esfera={rota.params.esfera} />;
   else pagina = <Inicio />;
 
   return (

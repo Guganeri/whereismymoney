@@ -20,18 +20,33 @@ REGRAS = {
         "como": "Nome completo do político igual ao de um sócio no cadastro de CNPJ da Receita "
         "e os 6 dígitos centrais do CPF iguais (a Receita publica o CPF do sócio mascarado).",
     },
+    "A2": {
+        "nome": "Assessor é sócio de empresa (com CPF)",
+        "nivel": "alto",
+        "como": "Servidor de gabinete com CPF mascarado na folha do órgão (Governo do Estado) com "
+        "nome completo igual ao de um sócio no cadastro de CNPJ e os mesmos 6 dígitos centrais do "
+        "CPF.",
+    },
     "A3": {
         "nome": "Empresa do político recebeu do próprio mandato",
         "nivel": "alto",
-        "como": "Condição da regra A1 e a empresa aparece como fornecedora da cota parlamentar "
-        "ou favorecida de emenda do mesmo político.",
+        "como": "Condição da regra A1 e a empresa aparece como fornecedora da cota/verba, "
+        "favorecida de emenda ou contratada pelo órgão chefiado pelo mesmo político.",
     },
     "M1": {
         "nome": "Assessor tem o mesmo nome de um sócio",
         "nivel": "medio",
-        "como": "Assessor do gabinete (Câmara/Senado, que não publicam CPF) com nome completo de "
+        "como": "Assessor do gabinete (Câmara, Senado e ALPB não publicam CPF) com nome completo de "
         "3 partes ou mais idêntico ao de um sócio de empresa, e esse nome corresponde a uma única "
         "pessoa no quadro de sócios do país. Pode ser homônimo.",
+    },
+    "M5": {
+        "nome": "Fornecedor com CNPJ mascarado casa com empresa ligada",
+        "nivel": "medio",
+        "como": "A ALPB publica o CNPJ do fornecedor da verba indenizatória mascarado (8 dígitos "
+        "visíveis). Os dígitos visíveis e o nome do fornecedor casam com uma empresa em que o "
+        "político (A1) ou um assessor com CPF (A2) é sócio. Médio porque o dado de origem é "
+        "incompleto.",
     },
     "B1": {
         "nome": "Sócio de fornecedor com o mesmo sobrenome",
@@ -89,14 +104,18 @@ def listar(
     nivel: str | None = Query(None, pattern="^(alto|medio|baixo|sinal)$"),
     regra: str | None = Query(None, pattern="^[A-Z][0-9]$"),
     pessoa_id: str | None = None,
+    esfera: str | None = Query(None, pattern="^(federal|estadual|municipal)$"),
     limite: int = Query(100, ge=1, le=1000),
     pagina: int = Query(1, ge=1),
     con=Depends(conexao),
 ) -> dict:
     """Indícios da UF para verificação, do mais forte para o mais fraco (A3 sempre primeiro)."""
     filtro = """i.uf = $uf AND ($nivel IS NULL OR i.nivel = $nivel)
-                AND ($regra IS NULL OR i.regra = $regra) AND ($p IS NULL OR i.politico_pessoa_id = $p)"""
-    params = {"uf": uf.upper(), "nivel": nivel, "regra": regra, "p": pessoa_id}
+                AND ($regra IS NULL OR i.regra = $regra) AND ($p IS NULL OR i.politico_pessoa_id = $p)
+                AND ($esfera IS NULL OR EXISTS (
+                    SELECT 1 FROM mandato m WHERE m.pessoa_id = i.politico_pessoa_id
+                      AND m.uf = i.uf AND m.esfera = $esfera))"""
+    params = {"uf": uf.upper(), "nivel": nivel, "regra": regra, "p": pessoa_id, "esfera": esfera}
     total = con.execute(f"SELECT count(*) FROM indicio i WHERE {filtro}", params).fetchone()[0]
     itens = linhas(
         con.execute(
