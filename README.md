@@ -10,10 +10,11 @@ Site local de transparência sobre os gastos de políticos da Paraíba desde 202
 A arquitetura é multi-estado: nada no esquema é específico da PB; outro estado entra cadastrando
 fontes e conectores (ver `src/wimm/fontes.py`).
 
-> Estado atual (Fase 2B): cadastro de políticos (TSE) e, para deputados federais e senadores
-> da PB, cota parlamentar, assessores, emendas (CGU), empresas e sócios (Receita), sanções
-> (CEIS/CNEP) e o motor de cruzamento com as regras A1, A3, M1, B1 e B2. Deputados estaduais e
-> municípios entram nas próximas fases.
+> Estado atual (Fase 2C): cadastro de políticos (TSE); deputados federais e senadores (cota,
+> assessores, emendas CGU); **deputados estaduais** (verba indenizatória e folha da ALPB, emendas
+> estaduais), **governador, vice e secretários de Estado** (remuneração, diárias e contratos do
+> órgão, pela API Dados PB); empresas e sócios (Receita), sanções (CEIS/CNEP) e o motor de
+> cruzamento com as regras A1, A2, A3, M1, M5, B1 e B2. Municípios entram na próxima fase.
 
 ## Como rodar (Docker)
 
@@ -31,6 +32,19 @@ docker compose exec coletor wimm coletar tse
 docker compose exec coletor wimm coletar federal   # Câmara, Senado, CGU, Receita e cruzamento
 docker compose exec coletor wimm status
 ```
+
+Para a parte estadual (antes da Receita, que filtra pelo que já foi carregado):
+
+```bash
+docker compose exec coletor wimm coletar estadual   # ALPB + Governo PB + Receita + cruzamento
+```
+
+`wimm coletar estadual` também é demorado na primeira vez: a API do Estado responde em ~5 s por
+página e a carga 2021+ faz cerca de 1.000 consultas (folha filtrada por cargo, diárias de todos os
+meses, contratos, emendas e empenhos da Assembleia de 2021); a ALPB tem uma planilha por deputado
+e por mês (~2.000 planilhas desde 2022). Conte com algumas horas; pode deixar rodando. Se cair,
+rode de novo: meses já coletados são relidos do arquivo bruto local e só os 3 meses mais recentes
+são consultados outra vez. Partes separadas: `wimm coletar alpb` e `wimm coletar pb`.
 
 `wimm coletar federal` demora (a Receita sozinha baixa cerca de 6 GB). Se for interrompido,
 rode de novo: as partes da Receita já filtradas ficam em `data/staging/receita_cnpj/AAAA-MM/` e
@@ -50,12 +64,16 @@ falhou. Para recalcular só os indícios: `wimm cruzar`.
   página própria com prefeito, vice e vereadores, separados por eleição (2020 → mandato
   2021–2024; 2024 → mandato 2025–2028).
 
-- **Gastos por político** (`#/gastos`): deputados federais e senadores da PB com a cota
-  parlamentar por ano desde 2021, emendas pagas e quantos indícios existem. Cada político abre uma
+- **Gastos por político** (`#/gastos`, `#/gastos?esfera=estadual`): botões **Federal** e
+  **Estadual**. Federal: deputados federais e senadores com a cota parlamentar por ano desde 2021.
+  Estadual: deputados estaduais (verba indenizatória, subsídio), governador, vice e secretários
+  (remuneração, diárias) e o valor dos contratos do órgão que cada secretário chefiava. Em ambos,
+  emendas pagas e quantos indícios existem, e um quadro com as **lacunas conhecidas** das fontes. Cada político abre uma
   ficha (`#/gastos/<id>`) com total por ano e categoria (filtrável por ano), maiores
   fornecedores, emendas e a lista das fontes com os arquivos de origem e a data de coleta.
 - **Vínculos** (`#/vinculos`): indícios para verificação, do mais forte para o mais fraco, com
-  nível de confiança (alto, médio, baixo, sinal), filtro por nível e explicação de cada regra.
+  nível de confiança (alto, médio, baixo, sinal), filtro por esfera e por nível e explicação de
+  cada regra.
   Cada indício abre as evidências (`#/vinculo/<id>`), com link da fonte e data de coleta.
 - Aviso legal fixo no rodapé de todas as páginas; CPF sempre mascarado.
 
@@ -75,7 +93,9 @@ guardar o link ou compartilhar.
 | `/gastos/politicos/{id}` | ficha: por ano e categoria, maiores fornecedores, emendas, fontes |
 | `/gastos/politicos/{id}/documentos` | notas/recibos um a um, com link do comprovante |
 | `/gastos/politicos/{id}/emendas` | emendas de autoria, com os maiores favorecidos |
-| `/vinculos?nivel=&regra=&pessoa_id=` | indícios com nível, regra e fontes (aviso legal incluído) |
+| `/gastos/politicos/{id}/contratos` | contratos do órgão enquanto o político o chefiava |
+| `/gastos/lacunas?esfera=` | lacunas conhecidas das fontes daquela esfera |
+| `/vinculos?esfera=&nivel=&regra=&pessoa_id=` | indícios com nível, regra e fontes (aviso legal incluído) |
 | `/vinculos/{id}`, `/vinculos/regras` | evidências de um indício; como cada regra funciona |
 | `/resumo`, `/fontes`, `/saude` | resumo por cargo, catálogo de fontes com última coleta, saúde |
 
@@ -151,6 +171,29 @@ Observações importantes:
 - Eleições suplementares têm início aproximado pela data da eleição (marcado em `observacao`).
 - `orgao_id` ainda é nulo; a tabela de órgãos entra no Bloco B.
 
+## Estadual (Fase 2C)
+
+| O quê | Fonte | Como |
+|---|---|---|
+| Deputados estaduais em exercício, subsídio e assessores de gabinete | ALPB — remunerações (ODS por mês) | planilhas ELETIVOS e COMISSIONADOS; assessor ligado pela lotação `GAB DEP ...` |
+| Verba indenizatória (VIAP) 2022+ | ALPB — VIAP (ODS por deputado e mês) | item a item, fornecedor com CNPJ mascarado como publicado |
+| VIAP 2021 | Governo PB — notas de empenho do Legislativo | só o total mensal por deputado (a ALPB não publica os itens de 2021) |
+| Governador, vice, secretários e pessoal de gabinete | Governo PB — folha (filtrada por cargo no servidor) | CPF mascarado → 6 dígitos centrais; mandato de secretário pelos meses na folha |
+| Diárias | Governo PB — diárias | ligadas por nome completo + 6 dígitos do CPF |
+| Contratos | Governo PB — contratos; ALPB — relação de contratos | contrato ligado ao secretário que chefiava o órgão na data da assinatura |
+| Emendas estaduais | Governo PB — listagem + execução de emendas | autor pelo nome parlamentar; CNPJ do beneficiário extraído do objeto |
+
+Lacunas exibidas no site: VIAP itemizada só de 2022 em diante; folha da ALPB publicada só a partir
+de nov/2021 (e há meses com layout diferente, sem a coluna de lotação); CNPJ do fornecedor da VIAP
+mascarado; folha do Estado só do Executivo; período de secretário inferido pela folha.
+
+Regras novas: **A2** (assessor com CPF mascarado na folha do Estado é sócio: nome completo + 6
+dígitos, alto) e **M5** (CNPJ mascarado da ALPB + nome casam com empresa do político ou de assessor
+ligada por A1/A2, médio). A A3 passa a contar também contratos do órgão chefiado pelo político.
+
+Decisão padrão (pode mudar): a folha completa do Executivo (~9 milhões de linhas) **não** é
+carregada; ficam só governador, vice, secretários e cargos de gabinete.
+
 ## Estrutura
 
 ```
@@ -162,7 +205,9 @@ src/wimm/
   db.py               esquema, catálogo de fontes, registro de coleta, publicação
   fontes.py           catálogo de fontes oficiais
   sql/                esquema DuckDB versionado
-  conectores/         um módulo por fonte (tse_candidatos, ibge_municipios)
+  ods.py              leitura de planilhas ODS (ALPB) só com a biblioteca padrão
+  conectores/         um módulo por fonte (tse, ibge, camara, senado, cgu, receita, alpb, pb_dados)
+  regras/             regras de cruzamento em SQL (A1, A2, A3, M1, M5, B1, B2)
   api/main.py         FastAPI somente leitura
   cli.py              comando `wimm`
 web/                  React + Vite (provisório)
