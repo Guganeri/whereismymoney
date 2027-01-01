@@ -175,7 +175,10 @@ def preparar_alvos(con: duckdb.DuckDBPyConnection, uf: str) -> dict[str, int]:
            WHERE fornecedor_tipo_doc = 'cnpj' AND fornecedor_doc IS NOT NULL
            UNION
            SELECT DISTINCT substr(favorecido_doc, 1, 8) FROM emenda_favorecido
-           WHERE favorecido_tipo_doc = 'cnpj' AND favorecido_doc IS NOT NULL"""
+           WHERE favorecido_tipo_doc = 'cnpj' AND favorecido_doc IS NOT NULL
+           UNION
+           SELECT DISTINCT substr(fornecedor_doc, 1, 8) FROM contratacao
+           WHERE fornecedor_tipo_doc = 'cnpj' AND fornecedor_doc IS NOT NULL"""
     )
     n_nomes = con.execute("SELECT count(*) FROM receita_nome_alvo").fetchone()[0]
     n_cnpj = con.execute("SELECT count(*) FROM receita_cnpj_alvo").fetchone()[0]

@@ -12,7 +12,8 @@ mudar uma regra exige reprocessar tudo. ``versao_regra`` fica gravada em cada in
 Princípios (documento de regras da Fase 1):
 - nível nunca sobe por soma de baixos;
 - todo indício tem evidências com link da fonte;
-- B2 (sanção) é sinal adicional, não vínculo.
+- B2 (sanção) é sinal adicional, não vínculo;
+- A2 exige CPF mascarado do assessor (folha do Estado); M5 usa o CNPJ mascarado da ALPB.
 """
 
 from __future__ import annotations
@@ -24,9 +25,17 @@ from importlib import resources
 
 import duckdb
 
-VERSOES = {"A1": "A1-v1", "A3": "A3-v1", "M1": "M1-v1", "B1": "B1-v1", "B2": "B2-v1"}
+VERSOES = {
+    "A1": "A1-v1",
+    "A2": "A2-v1",
+    "A3": "A3-v2",  # v2: contratos do órgão chefiado pelo político entram como recebimento
+    "M1": "M1-v2",  # v2: assessor com CPF mascarado fica com a A2
+    "M5": "M5-v1",
+    "B1": "B1-v2",
+    "B2": "B2-v2",
+}
 NIVEIS = {"alto": 1, "medio": 2, "baixo": 3, "sinal": 4}
-ESFERAS_PADRAO = ("federal",)
+ESFERAS_PADRAO = ("federal", "estadual")
 TOP_SOBRENOMES_COMUNS = 300
 
 

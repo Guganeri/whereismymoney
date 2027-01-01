@@ -1,7 +1,9 @@
 -- M1 — Assessor é sócio, casado só pelo nome (nível médio).
--- Câmara e Senado não publicam o CPF dos assessores. Dispara apenas quando: nome com 3 partes ou
--- mais, nome idêntico ao do sócio PF, e esse nome corresponde a UMA única pessoa no quadro de
--- sócios do país (um só conjunto de 6 dígitos centrais de CPF) — senão é homônimo provável.
+-- Câmara, Senado e ALPB não publicam o CPF dos assessores. Assessor com CPF mascarado (folha do
+-- Estado) fica com a regra A2, que exige também os 6 dígitos centrais. Dispara apenas quando: nome
+-- com 3 partes ou mais, nome idêntico ao do sócio PF, e esse nome corresponde a UMA única pessoa
+-- no quadro de sócios do país (um só conjunto de 6 dígitos centrais de CPF) — senão é homônimo
+-- provável.
 WITH unicos AS (
     SELECT nome_socio_normalizado
     FROM socio_pf
@@ -21,6 +23,7 @@ casos AS (
     JOIN unicos u ON u.nome_socio_normalizado = s.nome_socio_normalizado
     LEFT JOIN coleta c ON c.coleta_id = s.coleta_id
     WHERE len(string_split(x.nome_normalizado, ' ')) >= 3
+      AND x.cpf_meio6 IS NULL
       AND x.nome_normalizado <> a.nome_normalizado
     QUALIFY row_number() OVER (PARTITION BY x.pessoa_id, x.nome_normalizado, s.cnpj_basico
                                ORDER BY s.data_entrada) = 1

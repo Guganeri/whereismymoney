@@ -47,7 +47,8 @@ WHERE length(s.parte) >= 3
   AND s.parte NOT IN (SELECT parte FROM particula)
   AND s.parte NOT IN (SELECT sobrenome FROM sobrenome_comum);
 
--- Todo dinheiro que saiu do mandato para uma empresa (CNPJ): cota parlamentar e emendas.
+-- Todo dinheiro que saiu do mandato para uma empresa (CNPJ completo): cota/verba, emendas e
+-- contratos do órgão chefiado pelo político. CNPJ mascarado (ALPB) fica de fora: só a M5 usa.
 CREATE OR REPLACE TEMP TABLE recebimento AS
 SELECT g.politico_pessoa_id AS pessoa_id, g.fornecedor_doc AS cnpj,
        left(g.fornecedor_doc, 8) AS cnpj_basico, g.fornecedor_nome AS nome_recebedor,
@@ -70,11 +71,21 @@ SELECT e.autor_pessoa_id, f.favorecido_doc, left(f.favorecido_doc, 8), f.favorec
 FROM emenda_favorecido f
 JOIN emenda e USING (emenda_id)
 WHERE e.uf = $uf AND e.autor_pessoa_id IS NOT NULL
-  AND f.favorecido_tipo_doc = 'cnpj' AND f.favorecido_doc IS NOT NULL;
+  AND f.favorecido_tipo_doc = 'cnpj' AND f.favorecido_doc IS NOT NULL
+UNION ALL
+-- contratos de órgão ligados ao titular (secretário de Estado) na data da assinatura
+SELECT c.politico_pessoa_id, c.fornecedor_doc, left(c.fornecedor_doc, 8), c.fornecedor_nome,
+       c.valor, c.data, 'contratacao', c.contratacao_id, c.fonte_id, c.url_origem, c.coletado_em,
+       'Contrato ' || coalesce(c.numero, '') || ' — ' || c.orgao_nome || ' — '
+           || coalesce(c.fornecedor_nome, '') || ' — ' || coalesce(strftime(c.data, '%d/%m/%Y'), '')
+FROM contratacao c
+WHERE c.uf = $uf AND c.politico_pessoa_id IS NOT NULL AND c.valor IS NOT NULL
+  AND c.fornecedor_tipo_doc = 'cnpj' AND c.fornecedor_doc IS NOT NULL;
 
 -- Assessores ligados a cada político alvo (qualquer fotografia: guarda histórico).
 CREATE OR REPLACE TEMP TABLE assessor_alvo AS
-SELECT v.politico_pessoa_id AS pessoa_id, v.nome, v.nome_normalizado, v.cargo, v.orgao,
+SELECT v.politico_pessoa_id AS pessoa_id, v.nome, v.nome_normalizado, v.cpf_meio6, v.cargo,
+       v.orgao,
        min(v.fotografia) AS primeira_fotografia, max(v.fotografia) AS ultima_fotografia,
        arg_max(v.vinculo_id, v.fotografia) AS vinculo_id,
        arg_max(v.fonte_id, v.fotografia) AS fonte_id,

@@ -49,3 +49,7 @@ nav { margin: 8px 0; }
 .regras dt { font-weight: 600; margin-top: 8px; }
 .regras dd { margin: 2px 0 0 0; color: #444; }
 .aviso-legal { font-size: 0.85em; color: #555; border-top: 1px solid #ddd; margin-top: 24px; padding-top: 12px; }
+.anos a.botao { border: 1px solid #dfe3ea; background: #fff; border-radius: 6px; padding: 6px 10px; text-decoration: none; color: inherit; }
+.anos a.botao.ativo { border-color: #0b57d0; background: #eef2f8; font-weight: 600; }
+.lacunas { border-left: 4px solid #d9a400; background: #fffaf0; padding: 4px 14px; margin: 16px 0; }
+.lacunas li { margin: 4px 0; }

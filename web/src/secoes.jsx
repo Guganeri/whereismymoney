@@ -7,7 +7,61 @@ const NOMES_CARGO = {
   senador: "Senador(a)",
   suplente_senador: "Suplente em exercício",
   deputado_federal: "Deputado(a) federal",
+  deputado_estadual: "Deputado(a) estadual",
+  governador: "Governador(a)",
+  vice_governador: "Vice-governador(a)",
+  secretario_estadual: "Secretário(a) de Estado",
 };
+
+const ESFERAS = {
+  federal: {
+    nome: "Federal",
+    descricao:
+      "Deputados federais e senadores da Paraíba: cota parlamentar (Câmara — CEAP; Senado — " +
+      "CEAPS) desde 2021 e emendas de autoria do parlamentar (CGU). Valores como publicados " +
+      "pela fonte.",
+  },
+  estadual: {
+    nome: "Estadual",
+    descricao:
+      "Deputados estaduais (verba indenizatória e subsídio — ALPB; emendas estaduais — Governo " +
+      "da PB), governador, vice e secretários de Estado (remuneração e diárias — folha do " +
+      "Estado) desde 2021. Contratos do órgão aparecem na ficha de cada secretário(a).",
+  },
+};
+
+function SeletorEsfera({ base, atual }) {
+  return (
+    <p className="anos">
+      {Object.entries(ESFERAS).map(([k, v]) => (
+        <a
+          key={k}
+          className={`botao ${atual === k ? "ativo" : ""}`}
+          href={k === "federal" ? base : `${base}?esfera=${k}`}
+        >
+          {v.nome}
+        </a>
+      ))}
+    </p>
+  );
+}
+
+// Lacunas conhecidas das fontes: o que a fonte oficial não publica ou publica incompleto.
+function Lacunas({ itens, titulo = "Lacunas conhecidas destas fontes" }) {
+  if (!itens || itens.length === 0) return null;
+  return (
+    <section className="lacunas">
+      <h3>{titulo}</h3>
+      <ul>
+        {itens.map((l) => (
+          <li key={l.fonte_id}>
+            <a href={l.url_pagina}>{l.nome}</a>: {l.lacuna}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 export const NIVEIS = {
   alto: { nome: "Confiança alta", classe: "nivel-alto" },
@@ -37,8 +91,10 @@ function Origem({ fontes, coletadoEm }) {
 
 // --------------------------------------------------------------- Gastos
 
-export function ListaGastos() {
-  const politicos = useApi(`/gastos/politicos?uf=${UF}&esfera=federal`);
+export function ListaGastos({ esfera: esferaRota }) {
+  const esfera = ESFERAS[esferaRota] ? esferaRota : "federal";
+  const politicos = useApi(`/gastos/politicos?uf=${UF}&esfera=${esfera}`);
+  const lacunas = useApi(esfera === "estadual" ? `/gastos/lacunas?esfera=${esfera}` : null);
   const anos = useMemo(() => {
     const todos = new Set();
     for (const p of politicos.dados ?? []) for (const a of p.por_ano) todos.add(a.ano);
@@ -49,11 +105,8 @@ export function ListaGastos() {
     <section>
       <a href="#/">← Início</a>
       <h2>Gastos por político</h2>
-      <p className="discreto">
-        Deputados federais e senadores da Paraíba: cota parlamentar (Câmara — CEAP; Senado —
-        CEAPS) desde 2021 e emendas de autoria do parlamentar (CGU). Valores como publicados pela
-        fonte.
-      </p>
+      <SeletorEsfera base="#/gastos" atual={esfera} />
+      <p className="discreto">{ESFERAS[esfera].descricao}</p>
       <Estado {...politicos} />
       {politicos.dados && (
         <div className="rolagem">
@@ -66,8 +119,11 @@ export function ListaGastos() {
                     {a}
                   </th>
                 ))}
-                <th className="numero-col">Total cota</th>
+                <th className="numero-col">
+                  {esfera === "federal" ? "Total cota" : "Total de gastos"}
+                </th>
                 <th className="numero-col">Emendas pagas</th>
+                {esfera === "estadual" && <th className="numero-col">Contratos do órgão</th>}
                 <th>Indícios</th>
                 <th>Origem</th>
               </tr>
@@ -96,6 +152,11 @@ export function ListaGastos() {
                       <strong>{reais(p.total_gastos)}</strong>
                     </td>
                     <td className="numero-col">{p.emendas ? reais(p.emendas_pago) : "—"}</td>
+                    {esfera === "estadual" && (
+                      <td className="numero-col">
+                        {p.contratos ? `${reais(p.contratos_valor)} (${p.contratos})` : "—"}
+                      </td>
+                    )}
                     <td>
                       {indicios > 0 ? (
                         <a href={`#/vinculos?politico=${p.pessoa_id}`}>{indicios}</a>
@@ -113,7 +174,59 @@ export function ListaGastos() {
           </table>
         </div>
       )}
+      {politicos.dados && politicos.dados.length === 0 && (
+        <p className="aviso">
+          Nenhum político desta esfera carregado ainda. Rode a coleta (veja o README).
+        </p>
+      )}
+      <Lacunas itens={lacunas.dados} />
     </section>
+  );
+}
+
+function ContratosDoOrgao({ pessoaId }) {
+  const lista = useApi(`/gastos/politicos/${pessoaId}/contratos?limite=20`);
+  if (!lista.dados) return <Estado {...lista} />;
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th>Assinatura</th>
+          <th>Contratado</th>
+          <th>Objeto</th>
+          <th className="numero-col">Valor</th>
+          <th>Fonte</th>
+        </tr>
+      </thead>
+      <tbody>
+        {lista.dados.itens.map((c) => (
+          <tr key={c.contratacao_id}>
+            <td className="nowrap">{dataBr(c.data)}</td>
+            <td>
+              {c.fornecedor_nome}
+              <div className="discreto nowrap">{c.fornecedor_doc}</div>
+            </td>
+            <td>
+              {c.objeto}
+              <div className="discreto">
+                {c.orgao_nome} · contrato {c.numero}
+                {c.url_documento && (
+                  <>
+                    {" "}
+                    · <a href={c.url_documento}>PDF do contrato</a>
+                  </>
+                )}
+              </div>
+            </td>
+            <td className="numero-col">{reais(c.valor)}</td>
+            <td className="discreto">
+              <a href={c.url_origem}>{nomeFonte(c.fonte_id)}</a> · coletado em{" "}
+              {dataBr(c.coletado_em)}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -240,13 +353,46 @@ export function DetalheGastos({ pessoaId }) {
                       <td className="numero-col">{reais(e.empenhado)}</td>
                       <td className="numero-col">{reais(e.pago)}</td>
                       <td>
-                        <a href={e.url_origem}>CGU</a>
+                        <a href={e.url_origem}>{nomeFonte(e.fonte_id ?? "cgu_emendas")}</a>
                         <span className="discreto"> · coletado em {dataBr(e.coletado_em)}</span>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+            </section>
+          )}
+
+          {(d.contratos_por_ano ?? []).length > 0 && (
+            <section>
+              <h3>Contratos do órgão enquanto chefiava</h3>
+              <p className="discreto">
+                Contratos assinados pelo órgão no período em que o(a) político(a) aparece na folha
+                como titular. Não são gastos pessoais: mostram o que o órgão contratou sob sua
+                gestão.
+              </p>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Ano</th>
+                    <th>Órgão</th>
+                    <th className="numero-col">Contratos</th>
+                    <th className="numero-col">Valor</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.contratos_por_ano.map((c) => (
+                    <tr key={`${c.ano}-${c.orgao_nome}`}>
+                      <td>{c.ano}</td>
+                      <td>{c.orgao_nome}</td>
+                      <td className="numero-col">{c.contratos}</td>
+                      <td className="numero-col">{reais(c.valor)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <h4>Maiores contratos</h4>
+              <ContratosDoOrgao pessoaId={d.pessoa_id} />
             </section>
           )}
 
@@ -272,6 +418,8 @@ export function DetalheGastos({ pessoaId }) {
             </ul>
           </section>
 
+          <Lacunas itens={d.lacunas} />
+
           {d.indicios.length > 0 && (
             <p>
               <a href={`#/vinculos?politico=${d.pessoa_id}`}>
@@ -287,10 +435,13 @@ export function DetalheGastos({ pessoaId }) {
 
 // --------------------------------------------------------------- Vínculos
 
-export function ListaVinculos({ politico }) {
+export function ListaVinculos({ politico, esfera: esferaRota }) {
   const [nivel, setNivel] = useState("");
+  const esfera = ESFERAS[esferaRota] ? esferaRota : null;
   const regras = useApi("/vinculos/regras");
-  const filtro = `${nivel ? `&nivel=${nivel}` : ""}${politico ? `&pessoa_id=${politico}` : ""}`;
+  const filtro =
+    `${nivel ? `&nivel=${nivel}` : ""}${politico ? `&pessoa_id=${politico}` : ""}` +
+    `${esfera ? `&esfera=${esfera}` : ""}`;
   const lista = useApi(`/vinculos?uf=${UF}${filtro}`);
 
   return (
@@ -301,6 +452,22 @@ export function ListaVinculos({ politico }) {
       {politico && (
         <p>
           Mostrando só um político. <a href="#/vinculos">Ver todos</a>
+        </p>
+      )}
+      {!politico && (
+        <p className="anos">
+          <a className={`botao ${esfera == null ? "ativo" : ""}`} href="#/vinculos">
+            Todas as esferas
+          </a>
+          {Object.entries(ESFERAS).map(([k, v]) => (
+            <a
+              key={k}
+              className={`botao ${esfera === k ? "ativo" : ""}`}
+              href={`#/vinculos?esfera=${k}`}
+            >
+              {v.nome}
+            </a>
+          ))}
         </p>
       )}
       <label className="filtro">

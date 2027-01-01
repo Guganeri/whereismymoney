@@ -13,6 +13,7 @@ político com ``fonte_id`` da casa legislativa.
 from __future__ import annotations
 
 import hashlib
+from difflib import SequenceMatcher
 
 import duckdb
 
@@ -20,7 +21,9 @@ from wimm.normaliza import normalizar_nome
 
 CARGOS_CAMARA = ("deputado_federal",)
 CARGOS_SENADO = ("senador", "suplente_senador")
-COLUNA_ID = {"id_camara": "id_camara", "cod_senado": "cod_senado"}
+CARGOS_ALPB = ("deputado_estadual",)
+CARGOS_EXECUTIVO_ESTADUAL = ("governador", "vice_governador", "secretario_estadual")
+COLUNA_ID = {"id_camara": "id_camara", "cod_senado": "cod_senado", "id_alpb": "id_alpb"}
 
 
 def _unico(linhas: list[tuple]) -> str | None:
@@ -77,6 +80,102 @@ def encontrar_politico(
         if achado:
             return achado
     return None
+
+
+_TITULOS = {
+    "DR",
+    "DRA",
+    "DOUTOR",
+    "DOUTORA",
+    "DELEGADO",
+    "DELEGADA",
+    "CABO",
+    "SARGENTO",
+    "PROF",
+    "PROFESSOR",
+    "PROFESSORA",
+    "PASTOR",
+    "PASTORA",
+    "CORONEL",
+    "CAPITAO",
+    "IRMAO",
+    "IRMA",
+}
+_PARTICULAS = {"DA", "DE", "DO", "DAS", "DOS", "E", "D"}
+
+
+def _partes(nome: str | None) -> list[str]:
+    return [p for p in (normalizar_nome(nome) or "").split() if p not in _TITULOS | _PARTICULAS]
+
+
+def nomes_compativeis(a: str | None, b: str | None) -> bool:
+    """Mesmo nome com variação de grafia entre fontes: um contido no outro (≥ 2 palavras, mesma
+    primeira palavra) ou quase igual letra a letra (≥ 0,92). Títulos (DR., DELEGADO) e partículas
+    não contam.
+
+    >>> nomes_compativeis("CAMILA ARAUJO TOSCANO DE MORAIS", "CAMILA ARAUJO TOSCANO")
+    True
+    >>> nomes_compativeis("DRA. PAULA", "DR. PAULA")
+    True
+    >>> nomes_compativeis("JOAO SILVA", "JOAO SOUZA")
+    False
+    """
+    pa, pb = _partes(a), _partes(b)
+    if not pa or not pb:
+        return False
+    if pa == pb:
+        return True
+    curto, longo = sorted((pa, pb), key=len)
+    if len(curto) >= 2 and curto[0] == longo[0] and set(curto) <= set(longo):
+        return True
+    return SequenceMatcher(None, " ".join(pa), " ".join(pb)).ratio() >= 0.92
+
+
+def encontrar_aproximado(
+    con: duckdb.DuckDBPyConnection, uf: str, cargos: tuple[str, ...], nome: str | None
+) -> str | None:
+    """Último recurso: único político do grupo de cargos na UF com nome civil ou de urna
+    compatível (ver ``nomes_compativeis``). Ambíguo → ``None``."""
+    if not normalizar_nome(nome):
+        return None
+    achados = {
+        pid
+        for pid, civil, urna in con.execute(
+            """SELECT DISTINCT p.pessoa_id, p.nome_normalizado, pol.nome_urna FROM pessoa p
+               JOIN politico pol USING (pessoa_id) JOIN mandato m USING (pessoa_id)
+               WHERE m.uf = ? AND list_contains(?, m.cargo)""",
+            [uf, list(cargos)],
+        ).fetchall()
+        if nomes_compativeis(nome, civil) or nomes_compativeis(nome, urna)
+    }
+    return achados.pop() if len(achados) == 1 else None
+
+
+def encontrar_por_meio6(
+    con: duckdb.DuckDBPyConnection, uf: str, nome: str | None, meio6: str | None
+) -> str | None:
+    """Pessoa com o mesmo nome completo e os mesmos 6 dígitos centrais do CPF (fontes que mascaram
+    o CPF, como a folha do Estado). Sem ``meio6``, aceita só quem tem mandato na UF e não tem
+    ``cpf_meio6`` que contradiga."""
+    n = normalizar_nome(nome)
+    if not n:
+        return None
+    if meio6:
+        achado = _unico(
+            con.execute(
+                "SELECT pessoa_id FROM pessoa WHERE nome_normalizado = ? AND cpf_meio6 = ?",
+                [n, meio6],
+            ).fetchall()
+        )
+        if achado:
+            return achado
+    return _unico(
+        con.execute(
+            """SELECT DISTINCT p.pessoa_id FROM pessoa p JOIN mandato m USING (pessoa_id)
+               WHERE m.uf = ? AND p.nome_normalizado = ? AND p.cpf_meio6 IS NULL""",
+            [uf, n],
+        ).fetchall()
+    )
 
 
 def garantir_politico(

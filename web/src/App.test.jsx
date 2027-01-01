@@ -240,3 +240,79 @@ describe("seção Vínculos", () => {
     expect(screen.getByText(/Aviso legal\./)).toBeTruthy();
   });
 });
+
+// ------------------------------------------------------------- Estadual
+
+Object.assign(RESPOSTAS, {
+  "/api/gastos/politicos?uf=PB&esfera=estadual": [
+    {
+      pessoa_id: "pes_sec", nome: "Secretário Fictício", nome_urna: null, partido_atual: null,
+      cargos: ["secretario_estadual"], total_gastos: 40000, documentos: 2,
+      por_ano: [{ ano: 2023, valor: 40000, documentos: 2 }],
+      fontes: ["pb_folha"], coletado_em: COLETA, emendas: 0, emendas_pago: null,
+      contratos: 1, contratos_valor: 249600,
+      indicios: { alto: 2, medio: 0, baixo: 0, sinal: 0 },
+    },
+  ],
+  "/api/gastos/lacunas?esfera=estadual": [
+    { fonte_id: "alpb_viap", nome: "ALPB — VIAP", url_pagina: "https://www.al.pb.leg.br/x",
+      lacuna: "Planilha por deputado só de 2022 em diante." },
+  ],
+  "/api/gastos/politicos/pes_sec": {
+    pessoa_id: "pes_sec", nome: "Secretário Fictício", nome_urna: null,
+    cpf_mascarado: "***.555.666-**",
+    mandatos: [{ cargo: "secretario_estadual", inicio: "2023-03-01", fim: "2023-04-30" }],
+    por_ano: [{ ano: 2023, valor: 40000, documentos: 2 }],
+    por_ano_categoria: [
+      { ano: 2023, tipo_gasto: "subsidio", categoria: "Remuneração bruta — SECRETARIO DE ESTADO",
+        valor: 40000, documentos: 2, fontes: ["pb_folha"] },
+    ],
+    maiores_fornecedores: [], fontes: [], emendas_por_ano: [], indicios: [],
+    contratos_por_ano: [
+      { ano: 2023, orgao_nome: "SECRETARIA DE ESTADO DA SAÚDE", contratos: 1, valor: 249600 },
+    ],
+    lacunas: [
+      { fonte_id: "pb_folha", nome: "Governo da Paraíba — folha", url_pagina: "https://x",
+        lacuna: "Folha só do Poder Executivo; CPF mascarado." },
+    ],
+  },
+  "/api/gastos/politicos/pes_sec/contratos?limite=20": {
+    total: 1, valor_total: 249600, pagina: 1,
+    itens: [
+      { contratacao_id: "c1", data: "2023-03-10", fornecedor_nome: "XIS SERVICOS LTDA",
+        fornecedor_doc: "11.223.344/0001-00", objeto: "LOCAÇÃO DE VEÍCULOS", numero: "0007/2023",
+        orgao_nome: "SECRETARIA DE ESTADO DA SAÚDE", valor: 249600,
+        url_documento: "https://cge.pb.gov.br/c.pdf", fonte_id: "pb_contratos",
+        url_origem: "https://api.dados.pb.gov.br/api/v1/compras/contratos?anoInicioVigencia=2023",
+        coletado_em: COLETA },
+    ],
+  },
+  "/api/vinculos?uf=PB&esfera=estadual": { total: 0, pagina: 1, itens: [] },
+});
+
+describe("esfera estadual", () => {
+  it("lista estadual com contratos do órgão e lacunas visíveis", async () => {
+    await abrir("#/gastos?esfera=estadual");
+    const link = await screen.findByRole("link", { name: "Secretário Fictício" });
+    expect(link.getAttribute("href")).toBe("#/gastos/pes_sec");
+    expect(screen.getByRole("columnheader", { name: "Contratos do órgão" })).toBeTruthy();
+    expect(await screen.findByText(/só de 2022 em diante/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Estadual" }).className).toContain("ativo");
+  });
+
+  it("ficha do secretário mostra contratos, PDF e lacunas", async () => {
+    await abrir("#/gastos/pes_sec");
+    expect(await screen.findByText("Contratos do órgão enquanto chefiava")).toBeTruthy();
+    expect(await screen.findByText("XIS SERVICOS LTDA")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "PDF do contrato" }).getAttribute("href")).toBe(
+      "https://cge.pb.gov.br/c.pdf",
+    );
+    expect(screen.getByText(/Folha só do Poder Executivo/)).toBeTruthy();
+    expect(screen.getByText(/Secretário\(a\) de Estado/)).toBeTruthy();
+  });
+
+  it("vínculos filtram por esfera", async () => {
+    await abrir("#/vinculos?esfera=estadual");
+    expect(await screen.findByText("0 indícios")).toBeTruthy();
+  });
+});

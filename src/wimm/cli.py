@@ -7,8 +7,12 @@ wimm coletar senado               senadores, CEAPS e servidores de gabinete
 wimm coletar cgu                  emendas parlamentares e sanções (CEIS/CNEP)
 wimm coletar receita              CNPJ (empresas, estabelecimentos, sócios) — fotografia mensal
 wimm coletar federal              camara + senado + cgu + receita + cruzamento
+wimm coletar alpb                 Assembleia: folha (deputados, gabinetes), VIAP 2022+, contratos
+wimm coletar pb                   Governo PB: folha de cargos de interesse, diárias, contratos,
+                                  emendas estaduais e totais da VIAP 2021 (empenhos)
+wimm coletar estadual             alpb + pb + receita + cruzamento
 wimm coletar semanal              tudo (usado pelo cron); uma fonte com erro não para as outras
-wimm cruzar                       recalcula os indícios (regras A1, A3, M1, B1, B2)
+wimm cruzar                       recalcula os indícios (regras A1, A2, A3, M1, M5, B1, B2)
 wimm status                       resumo das tabelas e das últimas coletas
 """
 
@@ -21,10 +25,12 @@ import sys
 
 from wimm import cruzamento
 from wimm.conectores import (
+    alpb,
     camara,
     cgu_emendas,
     cgu_sancoes,
     ibge_municipios,
+    pb_dados,
     receita_cnpj,
     senado,
     tse_candidatos,
@@ -68,6 +74,18 @@ def _etapas_federais(cfg, con, http, uf: str, forcar: bool) -> list[tuple[str, o
     ]
 
 
+def _etapas_estaduais(cfg, con, http, uf: str) -> list[tuple[str, object]]:
+    """A folha da ALPB liga os deputados estaduais (e suplentes) antes de a API do Estado casar
+    autores de emendas e credores da VIAP 2021; a folha do Executivo cria os secretários antes das
+    diárias e contratos (ver ``pb_dados.coletar``)."""
+    return [
+        ("alpb_folha", lambda: alpb.coletar_folha(cfg, con, http, uf)),
+        ("pb", lambda: pb_dados.coletar(cfg, con, http, uf)),
+        ("alpb_viap", lambda: alpb.coletar_viap(cfg, con, http, uf)),
+        ("alpb_contratos", lambda: alpb.coletar_contratos(cfg, con, http, uf)),
+    ]
+
+
 def _rodar(etapas, parar_no_erro: bool) -> tuple[dict, list[str]]:
     resumo, erros = {}, []
     for nome, etapa in etapas:
@@ -101,10 +119,32 @@ def cmd_coletar(args) -> int:
             resumo = federais["receita"]()
         elif args.alvo == "federal":
             resumo, erros = _rodar(_etapas_federais(cfg, con, http, uf, args.forcar), False)
+        elif args.alvo == "alpb":
+            etapas = [e for e in _etapas_estaduais(cfg, con, http, uf) if e[0].startswith("alpb")]
+            resumo, erros = _rodar(etapas, False)
+        elif args.alvo == "pb":
+            resumo = pb_dados.coletar(cfg, con, http, uf)
+        elif args.alvo == "estadual":
+            etapas = _etapas_estaduais(cfg, con, http, uf) + [
+                ("receita", federais["receita"]),
+                ("cruzamento", federais["cruzamento"]),
+            ]
+            resumo, erros = _rodar(etapas, False)
         elif args.alvo == "semanal":
-            etapas = [
-                ("tse", lambda: _coletar_tse(cfg, con, http, uf, tse_candidatos.ANOS_PADRAO, False))
-            ] + _etapas_federais(cfg, con, http, uf, False)
+            # federais sem receita/cruzamento, depois estaduais, e só então Receita (que filtra
+            # pelo que já foi carregado) e cruzamento
+            federais_sem_fim = _etapas_federais(cfg, con, http, uf, False)[:-2]
+            etapas = (
+                [
+                    (
+                        "tse",
+                        lambda: _coletar_tse(cfg, con, http, uf, tse_candidatos.ANOS_PADRAO, False),
+                    )
+                ]
+                + federais_sem_fim
+                + _etapas_estaduais(cfg, con, http, uf)
+                + [("receita", federais["receita"]), ("cruzamento", federais["cruzamento"])]
+            )
             resumo, erros = _rodar(etapas, False)
         else:  # pragma: no cover - argparse já restringe
             raise SystemExit(f"alvo desconhecido: {args.alvo}")
@@ -139,6 +179,7 @@ def cmd_status(args) -> int:
         "vinculo_funcional",
         "emenda",
         "emenda_favorecido",
+        "contratacao",
         "empresa",
         "estabelecimento",
         "socio",
@@ -173,7 +214,19 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("coletar", help="executa conectores")
     p.add_argument(
-        "alvo", choices=["tse", "camara", "senado", "cgu", "receita", "federal", "semanal"]
+        "alvo",
+        choices=[
+            "tse",
+            "camara",
+            "senado",
+            "cgu",
+            "receita",
+            "federal",
+            "alpb",
+            "pb",
+            "estadual",
+            "semanal",
+        ],
     )
     p.add_argument("--uf", help="UF (padrão: WIMM_UF ou PB)")
     p.add_argument(
